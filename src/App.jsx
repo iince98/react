@@ -44,7 +44,7 @@ const navigation = [
   { label: "Genel Bakış", icon: LayoutDashboard },
   { label: "Siparişler", icon: ShoppingBag, badge: "12" },
   { label: "Müşteriler", icon: Users },
-  { label: "Ödemeler", icon: CreditCard },
+  { label: "Ödemeler1", icon: CreditCard },
 ];
 
 function RevenueChart({ values, labels }) {
