@@ -203,7 +203,7 @@ function App() {
     const savedSettings = window.localStorage.getItem("verta-settings");
     return savedSettings
       ? JSON.parse(savedSettings)
-      : { storeName: "Nova Studio2", ownerName: "Ahmet Yılmaz", email: "ahmet@example.com" };
+      : { storeName: "Nova Studio", ownerName: "Ahmet Yılmaz", email: "ahmet@example.com" };
   });
 
   const filteredTransactions = useMemo(() => {
