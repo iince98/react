@@ -145,7 +145,7 @@ function App() {
 
         <div className="workspace-switcher">
           <span className="workspace-avatar">N</span>
-          <span className="workspace-copy"><strong>Nova Studio2</strong><small>Ücretsiz plan</small></span>
+          <span className="workspace-copy"><strong>Nova Studio3</strong><small>Ücretsiz plan</small></span>
           <ChevronDown size={16} className="workspace-chevron" />
         </div>
 
