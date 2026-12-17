@@ -9,6 +9,7 @@ import {
   CreditCard,
   Download,
   Ellipsis,
+  FileText,
   LayoutDashboard,
   Search,
   ShoppingBag,
@@ -16,6 +17,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import InvoiceReader from "./InvoiceReader.jsx";
 
 const transactions = [
   { id: "#ORD-7352", customer: "Elif Yılmaz", initials: "EY", color: "lavender", date: "Bugün, 14:32", amount: "₺2.450,00", status: "Tamamlandı" },
@@ -45,6 +47,7 @@ const navigation = [
   { label: "Siparişler", icon: ShoppingBag, badge: "12" },
   { label: "Müşteriler", icon: Users },
   { label: "Ödemeler", icon: CreditCard },
+  { label: "Fatura Okuma", icon: FileText, badge: "AI" },
 ];
 
 const orderStatuses = ["Tamamlandı", "Beklemede", "İade edildi"];
@@ -226,6 +229,7 @@ function App() {
     Siparişler: ["Siparişler", "Siparişlerini görüntüle ve durumlarını güncelle."],
     Müşteriler: ["Müşteriler", "Müşteri siparişlerini ve toplam harcamalarını takip et."],
     Ödemeler: ["Ödemeler", "Mağazandaki ödeme işlemlerini incele."],
+    "Fatura Okuma": ["Fatura okuma", "Faturaları yükle, alanlarını çıkar ve hesaplamaları kontrol et."],
     Analizler: ["Analizler", "Satış ve trafik performansını takip et."],
     Ayarlar: ["Ayarlar", "Mağaza ve hesap bilgilerini düzenle."],
   }[activeNav];
@@ -346,8 +350,10 @@ function App() {
               <h1>{pageInfo[0]} {activeNav === "Genel Bakış" && <span className="wave">✦</span>}</h1>
               <p>{pageInfo[1]}</p>
             </div>
-            {activeNav !== "Ayarlar" && <button className="date-button"><CalendarDays size={16} /> 1 Haz — 30 Haz, 2025 <ChevronDown size={15} /></button>}
+            {!["Ayarlar", "Fatura Okuma"].includes(activeNav) && <button className="date-button"><CalendarDays size={16} /> 1 Haz — 30 Haz, 2025 <ChevronDown size={15} /></button>}
           </section>
+
+          {activeNav === "Fatura Okuma" && <InvoiceReader />}
 
           {activeNav === "Genel Bakış" && <>
           <section className="metrics-grid" aria-label="Temel metrikler">
