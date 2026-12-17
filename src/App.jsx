@@ -44,8 +44,22 @@ const navigation = [
   { label: "Genel Bakış", icon: LayoutDashboard },
   { label: "Siparişler", icon: ShoppingBag, badge: "12" },
   { label: "Müşteriler", icon: Users },
-  { label: "Ödemeler1", icon: CreditCard },
+  { label: "Ödemeler", icon: CreditCard },
 ];
+
+const orderStatuses = ["Tamamlandı", "Beklemede", "İade edildi"];
+
+function parseAmount(amount) {
+  return Number(amount.replace(/[^\d,]/g, "").replace(",", "."));
+}
+
+function formatAmount(amount) {
+  return new Intl.NumberFormat("tr-TR", {
+    style: "currency",
+    currency: "TRY",
+    minimumFractionDigits: 2,
+  }).format(amount);
+}
 
 function RevenueChart({ values, labels }) {
   const points = values
@@ -105,35 +119,154 @@ function MetricCard({ title, value, change, icon: Icon, tone, negative = false }
   );
 }
 
+function OrdersTable({ orders, onStatusChange, paymentView = false }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>{paymentView ? "ÖDEME" : "SİPARİŞ"}</th>
+            <th>MÜŞTERİ</th>
+            <th>TARİH</th>
+            <th>TUTAR</th>
+            <th>DURUM</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((order) => (
+            <tr key={order.id}>
+              <td className="order-id">{order.id}</td>
+              <td>
+                <span className="customer-cell">
+                  <span className={`customer-avatar ${order.color}`}>{order.initials}</span>
+                  {order.customer}
+                </span>
+              </td>
+              <td className="date-cell">{order.date}</td>
+              <td className="amount-cell">{order.amount}</td>
+              <td>
+                {paymentView ? (
+                  <span className={`status-pill ${order.status === "Tamamlandı" ? "complete" : order.status === "Beklemede" ? "pending" : "refunded"}`}>
+                    <span />
+                    {order.status}
+                  </span>
+                ) : (
+                  <select
+                    className={`status-select ${order.status === "Tamamlandı" ? "complete" : order.status === "Beklemede" ? "pending" : "refunded"}`}
+                    value={order.status}
+                    onChange={(event) => onStatusChange(order.id, event.target.value)}
+                    aria-label={`${order.id} durumunu değiştir`}
+                  >
+                    {orderStatuses.map((status) => <option key={status}>{status}</option>)}
+                  </select>
+                )}
+              </td>
+            </tr>
+          ))}
+          {orders.length === 0 && (
+            <tr><td className="empty-state" colSpan="5">Aramanla eşleşen kayıt bulunamadı.</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function App() {
   const [period, setPeriod] = useState("30 gün");
   const [search, setSearch] = useState("");
   const [activeNav, setActiveNav] = useState("Genel Bakış");
-  const [notice, setNotice] = useState(false);
+  const [orders, setOrders] = useState(transactions);
+  const [orderFilter, setOrderFilter] = useState("Tümü");
+  const [notice, setNotice] = useState("");
+  const [settings, setSettings] = useState(() => {
+    const savedSettings = window.localStorage.getItem("verta-settings");
+    return savedSettings
+      ? JSON.parse(savedSettings)
+      : { storeName: "Nova Studio2", ownerName: "Ahmet Yılmaz", email: "ahmet@example.com" };
+  });
 
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("tr");
-    if (!query) return transactions;
-    return transactions.filter((transaction) =>
+    return orders.filter((transaction) =>
       `${transaction.id} ${transaction.customer} ${transaction.status}`.toLocaleLowerCase("tr").includes(query),
     );
-  }, [search]);
+  }, [orders, search]);
+
+  const visibleOrders = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("tr");
+    return orders.filter((order) => {
+      const matchesQuery = `${order.id} ${order.customer} ${order.status}`.toLocaleLowerCase("tr").includes(query);
+      const matchesStatus = orderFilter === "Tümü" || order.status === orderFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [orders, orderFilter, search]);
+
+  const customers = useMemo(() => {
+    const grouped = new Map();
+    orders.forEach((order) => {
+      const customer = grouped.get(order.customer) || {
+        name: order.customer,
+        initials: order.initials,
+        color: order.color,
+        orderCount: 0,
+        total: 0,
+        lastOrder: order.date,
+      };
+      customer.orderCount += 1;
+      customer.total += parseAmount(order.amount);
+      grouped.set(order.customer, customer);
+    });
+    const query = search.trim().toLocaleLowerCase("tr");
+    return [...grouped.values()].filter((customer) => customer.name.toLocaleLowerCase("tr").includes(query));
+  }, [orders, search]);
+
+  const pageInfo = {
+    "Genel Bakış": [`Günaydın, ${settings.ownerName.split(" ")[0]}`, "İşletmenin bugünkü performansına genel bir bakış."],
+    Siparişler: ["Siparişler", "Siparişlerini görüntüle ve durumlarını güncelle."],
+    Müşteriler: ["Müşteriler", "Müşteri siparişlerini ve toplam harcamalarını takip et."],
+    Ödemeler: ["Ödemeler", "Mağazandaki ödeme işlemlerini incele."],
+    Analizler: ["Analizler", "Satış ve trafik performansını takip et."],
+    Ayarlar: ["Ayarlar", "Mağaza ve hesap bilgilerini düzenle."],
+  }[activeNav];
+
+  function navigateTo(label) {
+    setActiveNav(label);
+    setSearch("");
+    setOrderFilter("Tümü");
+  }
+
+  function updateOrderStatus(orderId, status) {
+    setOrders((currentOrders) =>
+      currentOrders.map((order) => order.id === orderId ? { ...order, status } : order),
+    );
+    setNotice(`${orderId} durumu güncellendi.`);
+  }
+
+  function saveSettings(event) {
+    event.preventDefault();
+    window.localStorage.setItem("verta-settings", JSON.stringify(settings));
+    setNotice("Ayarlar bu tarayıcıya kaydedildi.");
+  }
 
   function exportTransactions() {
+    const exportRows = activeNav === "Siparişler" ? visibleOrders : filteredTransactions;
     const rows = [
       ["Sipariş No", "Müşteri", "Tarih", "Tutar", "Durum"],
-      ...filteredTransactions.map(({ id, customer, date, amount, status }) => [id, customer, date, amount, status]),
+      ...exportRows.map(({ id, customer, date, amount, status }) => [id, customer, date, amount, status]),
     ];
     const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(";")).join("\n")}`;
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "verta-siparisler.csv";
+    link.download = activeNav === "Ödemeler" ? "verta-odemeler.csv" : "verta-siparisler.csv";
     link.click();
     URL.revokeObjectURL(url);
   }
 
   const selectedChart = chartData[period];
+  const searchable = ["Genel Bakış", "Siparişler", "Müşteriler", "Ödemeler"].includes(activeNav);
+  const ownerInitials = settings.ownerName.split(" ").map((part) => part[0]).join("").slice(0, 2).toLocaleUpperCase("tr");
 
   return (
     <div className="app-shell">
@@ -145,14 +278,14 @@ function App() {
 
         <div className="workspace-switcher">
           <span className="workspace-avatar">N</span>
-          <span className="workspace-copy"><strong>Nova Studio2</strong><small>Ücretsiz plan</small></span>
+          <span className="workspace-copy"><strong>{settings.storeName}</strong><small>Ücretsiz plan</small></span>
           <ChevronDown size={16} className="workspace-chevron" />
         </div>
 
         <span className="nav-heading">MENÜ</span>
         <nav className="main-nav" aria-label="Ana menü">
           {navigation.map(({ label, icon: Icon, badge }) => (
-            <button key={label} className={`nav-link ${activeNav === label ? "active" : ""}`} onClick={() => setActiveNav(label)}>
+            <button key={label} className={`nav-link ${activeNav === label ? "active" : ""}`} onClick={() => navigateTo(label)} aria-label={label} aria-current={activeNav === label ? "page" : undefined} title={label}>
               <Icon size={18} strokeWidth={1.8} />
               <span>{label}</span>
               {badge && <span className="nav-badge">{badge}</span>}
@@ -162,8 +295,8 @@ function App() {
 
         <span className="nav-heading tools-heading">ÇALIŞMA ALANI</span>
         <nav className="main-nav" aria-label="Çalışma alanı">
-          <button className="nav-link" onClick={() => setActiveNav("Analizler")}><Sparkles size={18} strokeWidth={1.8} /><span>Analizler</span><span className="new-badge">Yeni</span></button>
-          <button className="nav-link" onClick={() => setActiveNav("Ayarlar")}><Wallet size={18} strokeWidth={1.8} /><span>Ayarlar</span></button>
+          <button className={`nav-link ${activeNav === "Analizler" ? "active" : ""}`} onClick={() => navigateTo("Analizler")} aria-label="Analizler" aria-current={activeNav === "Analizler" ? "page" : undefined} title="Analizler"><Sparkles size={18} strokeWidth={1.8} /><span>Analizler</span><span className="new-badge">Yeni</span></button>
+          <button className={`nav-link ${activeNav === "Ayarlar" ? "active" : ""}`} onClick={() => navigateTo("Ayarlar")} aria-label="Ayarlar" aria-current={activeNav === "Ayarlar" ? "page" : undefined} title="Ayarlar"><Wallet size={18} strokeWidth={1.8} /><span>Ayarlar</span></button>
         </nav>
 
         <div className="sidebar-bottom">
@@ -171,12 +304,12 @@ function App() {
             <span className="upgrade-icon"><Sparkles size={17} /></span>
             <strong>Daha fazlasını keşfet</strong>
             <p>İşini büyütmek için Pro'ya geç.</p>
-            <button onClick={() => setNotice(true)}>Planları gör <span>→</span></button>
+            <button onClick={() => setNotice("Plan seçenekleri yakında burada.")}>Planları gör <span>→</span></button>
           </div>
-          <button className="help-link" onClick={() => setNotice(true)}><CircleHelp size={17} /> Yardım merkezi</button>
-          <button className="profile-link" onClick={() => setNotice(true)}>
-            <span className="profile-avatar">AY</span>
-            <span className="profile-copy"><strong>Ahmet Yılmaz</strong><small>Yönetici</small></span>
+          <button className="help-link" onClick={() => setNotice("Yardım merkezi için destek ekibine ulaşabilirsiniz.")}><CircleHelp size={17} /> Yardım merkezi</button>
+          <button className="profile-link" onClick={() => navigateTo("Ayarlar")}>
+            <span className="profile-avatar">{ownerInitials}</span>
+            <span className="profile-copy"><strong>{settings.ownerName}</strong><small>Yönetici</small></span>
             <Ellipsis size={19} className="profile-more" />
           </button>
         </div>
@@ -186,17 +319,23 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs"><span>Çalışma alanı</span><span className="breadcrumb-divider">/</span><strong>{activeNav}</strong></div>
           <div className="topbar-actions">
-            <label className="search-box">
+            <label className={`search-box ${!searchable ? "search-disabled" : ""}`}>
               <Search size={16} />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Siparişlerde ara..." aria-label="Siparişlerde ara" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={activeNav === "Müşteriler" ? "Müşterilerde ara..." : "Siparişlerde ara..."}
+                aria-label={activeNav === "Müşteriler" ? "Müşterilerde ara" : "Siparişlerde ara"}
+                disabled={!searchable}
+              />
               <kbd>⌘ K</kbd>
             </label>
-            <button className={`icon-button notification-button ${notice ? "has-notice" : ""}`} aria-label="Bildirimler" onClick={() => setNotice(!notice)}>
+            <button className={`icon-button notification-button ${notice ? "has-notice" : ""}`} aria-label="Bildirimler" onClick={() => setNotice(notice ? "" : "Yeni bildiriminiz yok.")}>
               <Bell size={18} />
               <span />
             </button>
             <span className="topbar-divider" />
-            <button className="topbar-profile" onClick={() => setNotice(true)} aria-label="Profil menüsü"><span className="profile-avatar small-avatar">AY</span><ChevronDown size={15} /></button>
+            <button className="topbar-profile" onClick={() => navigateTo("Ayarlar")} aria-label="Profil menüsü"><span className="profile-avatar small-avatar">{ownerInitials}</span><ChevronDown size={15} /></button>
           </div>
         </header>
 
@@ -204,12 +343,13 @@ function App() {
           <section className="page-heading">
             <div>
               <span className="eyebrow">PAZARTESİ, 16 HAZİRAN 2025</span>
-              <h1>Günaydın, Ahmet <span className="wave">✦</span></h1>
-              <p>İşletmenin bugünkü performansına genel bir bakış.</p>
+              <h1>{pageInfo[0]} {activeNav === "Genel Bakış" && <span className="wave">✦</span>}</h1>
+              <p>{pageInfo[1]}</p>
             </div>
-            <button className="date-button"><CalendarDays size={16} /> 1 Haz — 30 Haz, 2025 <ChevronDown size={15} /></button>
+            {activeNav !== "Ayarlar" && <button className="date-button"><CalendarDays size={16} /> 1 Haz — 30 Haz, 2025 <ChevronDown size={15} /></button>}
           </section>
 
+          {activeNav === "Genel Bakış" && <>
           <section className="metrics-grid" aria-label="Temel metrikler">
             <MetricCard title="Toplam gelir" value="₺48.295" change="%12,8" icon={Wallet} tone="purple" />
             <MetricCard title="Toplam sipariş" value="1.284" change="%8,2" icon={ShoppingBag} tone="blue" />
@@ -248,7 +388,7 @@ function App() {
                 <div className="source-row"><div className="source-label"><span className="source-dot referral" />Yönlendirme</div><strong>1.375</strong><span>%11</span></div>
                 <div className="source-track"><span className="referral-track" /></div>
               </div>
-              <button className="text-link" onClick={() => setActiveNav("Analizler")}>Tüm analizleri gör <span>→</span></button>
+              <button className="text-link" onClick={() => navigateTo("Analizler")}>Tüm analizleri gör <span>→</span></button>
             </article>
           </section>
 
@@ -257,29 +397,123 @@ function App() {
               <div><h2>Son siparişler</h2><p>Mağazandaki en yeni işlemler</p></div>
               <div className="orders-actions">
                 <button className="export-button" onClick={exportTransactions}><Download size={15} /> Dışa aktar</button>
-                <button className="view-all-button" onClick={() => setActiveNav("Siparişler")}>Tümünü gör <span>→</span></button>
+                <button className="view-all-button" onClick={() => navigateTo("Siparişler")}>Tümünü gör <span>→</span></button>
               </div>
             </div>
-            <div className="table-scroll">
-              <table>
-                <thead><tr><th>SİPARİŞ</th><th>MÜŞTERİ</th><th>TARİH</th><th>TUTAR</th><th>DURUM</th><th /></tr></thead>
-                <tbody>
-                  {filteredTransactions.map((transaction) => (
-                    <tr key={transaction.id}>
-                      <td className="order-id">{transaction.id}</td>
-                      <td><span className="customer-cell"><span className={`customer-avatar ${transaction.color}`}>{transaction.initials}</span>{transaction.customer}</span></td>
-                      <td className="date-cell">{transaction.date}</td>
-                      <td className="amount-cell">{transaction.amount}</td>
-                      <td><span className={`status-pill ${transaction.status === "Tamamlandı" ? "complete" : transaction.status === "Beklemede" ? "pending" : "refunded"}`}><span />{transaction.status}</span></td>
-                      <td><button className="icon-button row-more" aria-label={`${transaction.id} seçenekleri`}><Ellipsis size={18} /></button></td>
-                    </tr>
-                  ))}
-                  {filteredTransactions.length === 0 && <tr><td className="empty-state" colSpan="6">Aramanla eşleşen sipariş bulunamadı.</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <OrdersTable orders={filteredTransactions} onStatusChange={updateOrderStatus} />
             <div className="table-footer"><span>Toplam <strong>{filteredTransactions.length}</strong> sipariş gösteriliyor</span><div><button disabled>←</button><button className="page-number">1</button><button disabled>→</button></div></div>
           </section>
+          </>}
+
+          {activeNav === "Siparişler" && (
+            <section className="panel data-panel">
+              <div className="panel-heading orders-heading">
+                <div><h2>Tüm siparişler</h2><p>Durumu güncellemek için sipariş satırındaki listeyi kullan.</p></div>
+                <div className="orders-actions">
+                  <select className="filter-select" value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)} aria-label="Sipariş durumuna göre filtrele">
+                    <option>Tümü</option>
+                    {orderStatuses.map((status) => <option key={status}>{status}</option>)}
+                  </select>
+                  <button className="export-button" onClick={exportTransactions}><Download size={15} /> Dışa aktar</button>
+                </div>
+              </div>
+              <OrdersTable orders={visibleOrders} onStatusChange={updateOrderStatus} />
+              <div className="table-footer"><span>Toplam <strong>{visibleOrders.length}</strong> sipariş gösteriliyor</span></div>
+            </section>
+          )}
+
+          {activeNav === "Müşteriler" && (
+            <section className="panel data-panel">
+              <div className="panel-heading orders-heading">
+                <div><h2>Müşteri listesi</h2><p>Sipariş geçmişinden oluşturulan müşteri özeti</p></div>
+                <span className="record-count">{customers.length} müşteri</span>
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead><tr><th>MÜŞTERİ</th><th>SİPARİŞ SAYISI</th><th>TOPLAM HARCAMA</th><th>SON SİPARİŞ</th></tr></thead>
+                  <tbody>
+                    {customers.map((customer) => (
+                      <tr key={customer.name}>
+                        <td><span className="customer-cell"><span className={`customer-avatar ${customer.color}`}>{customer.initials}</span>{customer.name}</span></td>
+                        <td>{customer.orderCount}</td>
+                        <td className="amount-cell">{formatAmount(customer.total)}</td>
+                        <td className="date-cell">{customer.lastOrder}</td>
+                      </tr>
+                    ))}
+                    {customers.length === 0 && <tr><td className="empty-state" colSpan="4">Aramanla eşleşen müşteri bulunamadı.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {activeNav === "Ödemeler" && (
+            <section className="panel data-panel">
+              <div className="panel-heading orders-heading">
+                <div><h2>Ödeme hareketleri</h2><p>Ödeme durumu sipariş durumuna göre güncellenir.</p></div>
+                <button className="export-button" onClick={exportTransactions}><Download size={15} /> Dışa aktar</button>
+              </div>
+              <div className="payment-summary">
+                <div><span>Tamamlanan ödemeler</span><strong>{formatAmount(orders.filter((order) => order.status === "Tamamlandı").reduce((sum, order) => sum + parseAmount(order.amount), 0))}</strong></div>
+                <div><span>Bekleyen ödemeler</span><strong>{formatAmount(orders.filter((order) => order.status === "Beklemede").reduce((sum, order) => sum + parseAmount(order.amount), 0))}</strong></div>
+              </div>
+              <OrdersTable orders={visibleOrders} paymentView />
+              <div className="table-footer"><span>Toplam <strong>{visibleOrders.length}</strong> ödeme gösteriliyor</span></div>
+            </section>
+          )}
+
+          {activeNav === "Analizler" && (
+            <>
+              <section className="metrics-grid" aria-label="Analiz metrikleri">
+                <MetricCard title="Toplam gelir" value="₺48.295" change="%12,8" icon={Wallet} tone="purple" />
+                <MetricCard title="Toplam sipariş" value="1.284" change="%8,2" icon={ShoppingBag} tone="blue" />
+                <MetricCard title="Yeni müşteriler" value="356" change="%4,6" icon={Users} tone="orange" />
+                <MetricCard title="Dönüşüm oranı" value="%3,24" change="%1,2" icon={CreditCard} tone="green" negative />
+              </section>
+              <section className="content-grid">
+                <article className="panel revenue-panel">
+                  <div className="panel-heading">
+                    <div><h2>Gelir özeti</h2><p>Seçilen döneme göre satış performansı</p></div>
+                    <div className="period-tabs" role="group" aria-label="Grafik tarih aralığı">
+                      {Object.keys(chartData).map((range) => (
+                        <button key={range} className={period === range ? "selected" : ""} onClick={() => setPeriod(range)}>{range}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="revenue-total"><strong>₺48.295,00</strong><span className="metric-change"><ArrowUpRight size={14} /> %12,8</span></div>
+                  <RevenueChart values={selectedChart.values} labels={selectedChart.labels} />
+                </article>
+                <article className="panel sources-panel">
+                  <div className="panel-heading"><div><h2>Trafik kaynakları</h2><p>Ziyaretçilerin geldiği kanallar</p></div></div>
+                  <div className="source-summary"><strong>12.486</strong><span>toplam ziyaretçi</span></div>
+                  <div className="source-list">
+                    <div className="source-row"><div className="source-label"><span className="source-dot direct" />Doğrudan</div><strong>4.869</strong><span>%39</span></div>
+                    <div className="source-track"><span className="direct-track" /></div>
+                    <div className="source-row"><div className="source-label"><span className="source-dot social" />Sosyal medya</div><strong>3.745</strong><span>%30</span></div>
+                    <div className="source-track"><span className="social-track" /></div>
+                    <div className="source-row"><div className="source-label"><span className="source-dot search-source" />Arama motoru</div><strong>2.497</strong><span>%20</span></div>
+                    <div className="source-track"><span className="search-track" /></div>
+                    <div className="source-row"><div className="source-label"><span className="source-dot referral" />Yönlendirme</div><strong>1.375</strong><span>%11</span></div>
+                    <div className="source-track"><span className="referral-track" /></div>
+                  </div>
+                </article>
+              </section>
+            </>
+          )}
+
+          {activeNav === "Ayarlar" && (
+            <section className="panel settings-panel">
+              <div className="panel-heading">
+                <div><h2>Mağaza bilgileri</h2><p>Bu örnek uygulamada ayarlar yalnızca bu tarayıcıda saklanır.</p></div>
+              </div>
+              <form className="settings-form" onSubmit={saveSettings}>
+                <label>Mağaza adı<input required value={settings.storeName} onChange={(event) => setSettings({ ...settings, storeName: event.target.value })} /></label>
+                <label>Yetkili adı<input required value={settings.ownerName} onChange={(event) => setSettings({ ...settings, ownerName: event.target.value })} /></label>
+                <label>E-posta<input required type="email" value={settings.email} onChange={(event) => setSettings({ ...settings, email: event.target.value })} /></label>
+                <button className="save-button" type="submit">Değişiklikleri kaydet</button>
+              </form>
+            </section>
+          )}
 
           <footer className="page-footer"><span>© 2025 Verta. Tüm hakları saklıdır.</span><span>Güvenli ve hızlı yönetim <span className="footer-sparkle">✦</span></span></footer>
         </div>
@@ -288,8 +522,8 @@ function App() {
       {notice && (
         <div className="toast" role="status">
           <span className="toast-check">✓</span>
-          <span>Her şey güncel, iyi çalışmalar!</span>
-          <button onClick={() => setNotice(false)} aria-label="Bildirimi kapat">×</button>
+          <span>{notice}</span>
+          <button onClick={() => setNotice("")} aria-label="Bildirimi kapat">×</button>
         </div>
       )}
     </div>
