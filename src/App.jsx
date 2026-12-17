@@ -242,7 +242,7 @@ function App() {
   }, [orders, search]);
 
   const pageInfo = {
-    "Genel Bakış": [`Günaydınlar, ${settings.ownerName.split(" ")[0]}`, "İşletmenin bugünkü performansına genel bir bakış."],
+    "Genel Bakış": [`Günaydınla, ${settings.ownerName.split(" ")[0]}`, "İşletmenin bugünkü performansına genel bir bakış."],
     Siparişler: ["Siparişler", "Siparişlerini görüntüle ve durumlarını güncelle."],
     Müşteriler: ["Müşteriler", "Müşteri siparişlerini ve toplam harcamalarını takip et."],
     Ödemeler: ["Ödemeler", "Mağazandaki ödeme işlemlerini incele."],
