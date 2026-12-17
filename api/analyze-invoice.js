@@ -193,8 +193,11 @@ export default async function analyzeInvoice(req, res) {
     });
 
     if (!upstream.ok) {
-      if (upstream.status === 401 || upstream.status === 403) {
-        return send(res, 502, { error: "LLM kimlik doğrulaması başarısız. Sunucu API anahtarını kontrol edin." });
+      if (upstream.status === 401) {
+        return send(res, 502, { error: "OpenAI 401: Sunucudaki API anahtarı geçersiz, iptal edilmiş veya beklenen anahtardan farklı." });
+      }
+      if (upstream.status === 403) {
+        return send(res, 502, { error: "OpenAI 403: Bu anahtarın proje, organizasyon veya seçili model için erişim iznini kontrol edin." });
       }
       if (upstream.status === 429) {
         return send(res, 503, { error: "LLM kullanım sınırına ulaşıldı. Bir süre sonra tekrar deneyin." });

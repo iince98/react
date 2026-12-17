@@ -70,3 +70,36 @@ test("sends the invoice to the LLM and checks returned arithmetic in the API", a
     else process.env.OPENAI_API_KEY = originalKey;
   }
 });
+
+test("distinguishes invalid API keys from project or model access denials", async () => {
+  const originalKey = process.env.OPENAI_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.OPENAI_API_KEY = "test-key";
+
+  try {
+    for (const [status, expected] of [
+      [401, "OpenAI 401"],
+      [403, "OpenAI 403"],
+    ]) {
+      globalThis.fetch = async () => new Response("{}", { status });
+      const req = {
+        method: "POST",
+        headers: {},
+        socket: { remoteAddress: `auth-status-${status}` },
+        body: {
+          filename: "fatura.pdf",
+          mimeType: "application/pdf",
+          fileData: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+        },
+      };
+      const res = createResponse();
+      await analyzeInvoice(req, res);
+      assert.equal(res.statusCode, 502);
+      assert.match(res.body.error, new RegExp(expected));
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+  }
+});

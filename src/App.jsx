@@ -11,6 +11,7 @@ import {
   Ellipsis,
   FileText,
   LayoutDashboard,
+  Package,
   Search,
   ShoppingBag,
   Sparkles,
@@ -25,6 +26,14 @@ const transactions = [
   { id: "#ORD-7350", customer: "Zeynep Kaya", initials: "ZK", color: "peach", date: "Bugün, 12:45", amount: "₺3.750,00", status: "Tamamlandı" },
   { id: "#ORD-7349", customer: "Mert Şahin", initials: "MŞ", color: "blue", date: "Bugün, 11:06", amount: "₺890,00", status: "İade edildi" },
   { id: "#ORD-7348", customer: "Ada Çelik", initials: "AÇ", color: "rose", date: "Dün, 16:52", amount: "₺1.640,00", status: "Tamamlandı" },
+];
+
+const inventory = [
+  { id: "SKU-1001", name: "Minimalist Seramik Vazo", category: "Ev & Yaşam", price: 749, stock: 24 },
+  { id: "SKU-1002", name: "Pamuklu Dokuma Kırlent", category: "Ev & Yaşam", price: 389, stock: 8 },
+  { id: "SKU-1003", name: "Paslanmaz Çelik Termos", category: "Mutfak", price: 529, stock: 3 },
+  { id: "SKU-1004", name: "Deri Kartlık", category: "Aksesuar", price: 649, stock: 0 },
+  { id: "SKU-1005", name: "Masaüstü LED Lamba", category: "Elektronik", price: 1199, stock: 17 },
 ];
 
 const chartData = {
@@ -47,10 +56,18 @@ const navigation = [
   { label: "Siparişler", icon: ShoppingBag, badge: "12" },
   { label: "Müşteriler", icon: Users },
   { label: "Ödemeler", icon: CreditCard },
+  { label: "Stoklar", icon: Package },
   { label: "Fatura Okuma", icon: FileText, badge: "AI" },
 ];
 
 const orderStatuses = ["Tamamlandı", "Beklemede", "İade edildi"];
+
+function getStockStatus(stock) {
+  if (stock === 0) return { label: "Tükendi", className: "out-of-stock" };
+  if (stock <= 5) return { label: "Kritik seviye", className: "critical-stock" };
+  if (stock <= 10) return { label: "Az stok", className: "low-stock" };
+  return { label: "Stokta", className: "in-stock" };
+}
 
 function parseAmount(amount) {
   return Number(amount.replace(/[^\d,]/g, "").replace(",", "."));
@@ -229,6 +246,7 @@ function App() {
     Siparişler: ["Siparişler", "Siparişlerini görüntüle ve durumlarını güncelle."],
     Müşteriler: ["Müşteriler", "Müşteri siparişlerini ve toplam harcamalarını takip et."],
     Ödemeler: ["Ödemeler", "Mağazandaki ödeme işlemlerini incele."],
+    Stoklar: ["Stoklar", "Ürün stok seviyelerini takip et ve kritik stokları görüntüle."],
     "Fatura Okuma": ["Fatura okuma", "Faturaları yükle, alanlarını çıkar ve hesaplamaları kontrol et."],
     Analizler: ["Analizler", "Satış ve trafik performansını takip et."],
     Ayarlar: ["Ayarlar", "Mağaza ve hesap bilgilerini düzenle."],
@@ -268,8 +286,36 @@ function App() {
     URL.revokeObjectURL(url);
   }
 
+  function exportInventory() {
+    const rows = [
+      ["SKU", "Ürün", "Kategori", "Birim fiyatı", "Stok", "Durum"],
+      ...filteredInventory.map((product) => [
+        product.id,
+        product.name,
+        product.category,
+        formatAmount(product.price),
+        product.stock,
+        getStockStatus(product.stock).label,
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "verta-stoklar.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const filteredInventory = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase("tr");
+    return inventory.filter((product) =>
+      `${product.id} ${product.name} ${product.category}`.toLocaleLowerCase("tr").includes(query),
+    );
+  }, [search]);
+
   const selectedChart = chartData[period];
-  const searchable = ["Genel Bakış", "Siparişler", "Müşteriler", "Ödemeler"].includes(activeNav);
+  const searchable = ["Genel Bakış", "Siparişler", "Müşteriler", "Ödemeler", "Stoklar"].includes(activeNav);
   const ownerInitials = settings.ownerName.split(" ").map((part) => part[0]).join("").slice(0, 2).toLocaleUpperCase("tr");
 
   return (
@@ -328,8 +374,8 @@ function App() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={activeNav === "Müşteriler" ? "Müşterilerde ara..." : "Siparişlerde ara..."}
-                aria-label={activeNav === "Müşteriler" ? "Müşterilerde ara" : "Siparişlerde ara"}
+                placeholder={activeNav === "Müşteriler" ? "Müşterilerde ara..." : activeNav === "Stoklar" ? "Ürünlerde ara..." : "Siparişlerde ara..."}
+                aria-label={activeNav === "Müşteriler" ? "Müşterilerde ara" : activeNav === "Stoklar" ? "Ürünlerde ara" : "Siparişlerde ara"}
                 disabled={!searchable}
               />
               <kbd>⌘ K</kbd>
@@ -466,6 +512,69 @@ function App() {
               <OrdersTable orders={visibleOrders} paymentView />
               <div className="table-footer"><span>Toplam <strong>{visibleOrders.length}</strong> ödeme gösteriliyor</span></div>
             </section>
+          )}
+
+          {activeNav === "Stoklar" && (
+            <>
+              <section className="inventory-summary" aria-label="Stok özeti">
+                <article className="inventory-stat">
+                  <span>Toplam ürün</span>
+                  <strong>{inventory.length}</strong>
+                </article>
+                <article className="inventory-stat">
+                  <span>Toplam stok adedi</span>
+                  <strong>{inventory.reduce((total, product) => total + product.stock, 0)}</strong>
+                </article>
+                <article className="inventory-stat inventory-stat-warning">
+                  <span>Az stok / kritik</span>
+                  <strong>{inventory.filter((product) => product.stock > 0 && product.stock <= 10).length}</strong>
+                </article>
+                <article className="inventory-stat inventory-stat-danger">
+                  <span>Stokta yok</span>
+                  <strong>{inventory.filter((product) => product.stock === 0).length}</strong>
+                </article>
+              </section>
+
+              <section className="panel inventory-panel">
+                <div className="panel-heading orders-heading">
+                  <div><h2>Ürün envanteri</h2><p>Stok seviyeleri örnek veridir; Amazon hesabından alınmamıştır.</p></div>
+                  <div className="orders-actions">
+                    <span className="demo-badge">Örnek veri</span>
+                    <button className="export-button" onClick={exportInventory}><Download size={15} /> Dışa aktar</button>
+                  </div>
+                </div>
+                <div className="table-scroll">
+                  <table>
+                    <thead><tr><th>ÜRÜN</th><th>SKU</th><th>KATEGORİ</th><th>BİRİM FİYATI</th><th>STOK</th><th>DURUM</th></tr></thead>
+                    <tbody>
+                      {filteredInventory.map((product) => {
+                        const status = getStockStatus(product.stock);
+                        return (
+                          <tr key={product.id}>
+                            <td className="inventory-product">{product.name}</td>
+                            <td className="order-id">{product.id}</td>
+                            <td className="date-cell">{product.category}</td>
+                            <td className="amount-cell">{formatAmount(product.price)}</td>
+                            <td className="inventory-quantity">{product.stock} adet</td>
+                            <td><span className={`stock-status ${status.className}`}><span />{status.label}</span></td>
+                          </tr>
+                        );
+                      })}
+                      {filteredInventory.length === 0 && <tr><td className="empty-state" colSpan="6">Aramanla eşleşen ürün bulunamadı.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="amazon-connect-panel">
+                <span className="amazon-connect-icon"><Package size={18} /></span>
+                <div className="amazon-connect-copy">
+                  <strong>Amazon stok senkronizasyonu</strong>
+                  <p>Amazon Seller Central bağlantısı henüz yapılandırılmadı. Canlı stokları göstermek için Amazon SP-API yetkilendirmesi ve güvenli sunucu yapılandırması gerekir.</p>
+                </div>
+                <span className="connection-status"><span />Bağlı değil</span>
+              </section>
+            </>
           )}
 
           {activeNav === "Analizler" && (
