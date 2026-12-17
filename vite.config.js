@@ -5,6 +5,5 @@ export default defineConfig({
   plugins: [react()],
   build: {
     manifest: true,
-    outDir: "wordpress-plugin/verta-dashboard/dist",
   },
 });

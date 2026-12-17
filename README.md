@@ -33,7 +33,7 @@ npm test
 
 Verta Dashboard eklentisi React uygulamasını WordPress yönetim panelinde açar. Her WordPress kullanıcısı kendi Amazon satıcı hesabını **Ayarlar → Amazon Seller Central** bölümünden bağlar. Amazon yenileme tokenı kullanıcıya özel WordPress tablosunda AES-256-GCM ile şifrelenir; Amazon uygulama sırları ve tokenlar tarayıcıya gönderilmez.
 
-1. `npm run build` çalıştırın. Derleme dosyaları `wordpress-plugin/verta-dashboard/dist` içine yazılır.
+1. `npm run build` çalıştırın. Vercel'in beklediği `dist` klasörü oluşturulur; aynı dosyalar WordPress eklentisi için `wordpress-plugin/verta-dashboard/dist` içine de kopyalanır.
 2. `wordpress-plugin/verta-dashboard` klasörünü WordPress kurulumundaki `wp-content/plugins/verta-dashboard` konumuna kopyalayıp eklentiyi etkinleştirin.
 3. WordPress sitesi HTTPS kullanırken Amazon Developer Console'da herkese açık SP-API uygulamanızı oluşturun. OAuth Login URI olarak `https://SITENIZ/wp-json/verta/v1/amazon/login`, OAuth Redirect URI olarak `https://SITENIZ/wp-json/verta/v1/amazon/callback` değerlerini kaydedin. Uygulama ID'sini, LWA Client ID ve Client Secret'ı aynı uygulama için kullanın.
 4. Aşağıdaki sabitleri `wp-config.php` içinde, `/* That's all, stop editing! */` satırından önce tanımlayın. Token anahtarını sunucuda bir kez üretin (PHP: `bin2hex(random_bytes(32))`) ve sonrasında değiştirmeyin:
