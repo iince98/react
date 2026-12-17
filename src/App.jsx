@@ -19,6 +19,7 @@ import {
   Wallet,
 } from "lucide-react";
 import InvoiceReader from "./InvoiceReader.jsx";
+import AmazonConnectionSettings from "./AmazonConnectionSettings.jsx";
 
 const transactions = [
   { id: "#ORD-7352", customer: "Elif Yılmaz", initials: "EY", color: "lavender", date: "Bugün, 14:32", amount: "₺2.450,00", status: "Tamamlandı" },
@@ -570,9 +571,9 @@ function App() {
                 <span className="amazon-connect-icon"><Package size={18} /></span>
                 <div className="amazon-connect-copy">
                   <strong>Amazon stok senkronizasyonu</strong>
-                  <p>Amazon Seller Central bağlantısı henüz yapılandırılmadı. Canlı stokları göstermek için Amazon SP-API yetkilendirmesi ve güvenli sunucu yapılandırması gerekir.</p>
+                  <p>Amazon hesabı Ayarlar bölümünden bağlanabilir. Bu listedeki stoklar örnek veridir; Amazon’dan canlı stok senkronizasyonu henüz eklenmedi.</p>
                 </div>
-                <span className="connection-status"><span />Bağlı değil</span>
+                <button className="view-all-button" onClick={() => navigateTo("Ayarlar")}>Bağlantı ayarları <span>→</span></button>
               </section>
             </>
           )}
@@ -627,6 +628,7 @@ function App() {
                 <label>E-posta<input required type="email" value={settings.email} onChange={(event) => setSettings({ ...settings, email: event.target.value })} /></label>
                 <button className="save-button" type="submit">Değişiklikleri kaydet</button>
               </form>
+              <AmazonConnectionSettings />
             </section>
           )}
 
